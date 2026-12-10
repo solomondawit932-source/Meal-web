@@ -2,5 +2,6 @@
   "STU001": { "fullName": "Abebe Bikila", "active": true, "photo": "photos/STU001.jpg" },
   "STU002": { "fullName": "Selamawit Tadesse", "active": true, "photo": "photos/STU002.jpg" },
   "STU003": { "fullName": "Dawit Mekonnen", "active": true, "photo": "photos/STU003.jpg" },
-  "STU004": { "fullName": "Meron Tadesse", "active": true, "photo": "photos/STU004.jpg" }
+  "STU004": { "fullName": "Meron Tadesse", "active": true, "photo": "photos/STU004.jpg" },
+    "STU005": { "fullName": "Meron Tadesse", "active": true, "photo": "photos/STU004.jpg" }
 }
