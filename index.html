@@ -72,7 +72,7 @@
       font-weight: bold;
     }
     .container {
-      max-width: 640px;
+      max-width: 680px;
       margin: 0 auto;
       background: #1f242d;
       padding: 20px;
@@ -102,25 +102,62 @@
     }
     .status-area {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      gap: 16px;
-      min-height: 120px;
+      text-align: center;
+      gap: 14px;
+      min-height: 140px;
       background: #171a21;
-      padding: 14px;
+      padding: 18px;
       border-radius: 8px;
       margin-bottom: 18px;
     }
     #student-photo {
-      width: 100px;
-      height: 100px;
+      width: 220px;
+      height: 220px;
+      max-width: 100%;
       object-fit: cover;
-      border-radius: 8px;
+      border-radius: 10px;
+      border: 2px solid #334155;
       display: none;
+      flex-shrink: 0;
+    }
+    .status-content {
+      width: 100%;
+      min-width: 0;
     }
     #status-text {
-      font-size: 20px;
+      font-size: 21px;
       line-height: 1.35;
       color: #ffffff;
+    }
+    #student-meta {
+      display: none;
+      margin-top: 10px;
+      font-size: 16px;
+      color: #cbd5e1;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+    }
+    .meta-badge {
+      background: #2b313d;
+      border: 1px solid #3f4859;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-weight: bold;
+      color: #e2e8f0;
+    }
+    .meta-stream-natural {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: #22c55e;
+      color: #4ade80;
+    }
+    .meta-stream-social {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: #3b82f6;
+      color: #60a5fa;
     }
     .status-duplicate {
       color: #ff4d4d !important;
@@ -166,6 +203,21 @@
       background: #0f1217;
       color: #ffffff;
     }
+    @media (min-width: 560px) {
+      .status-area {
+        flex-direction: row;
+        text-align: left;
+        align-items: center;
+        gap: 18px;
+      }
+      #student-photo {
+        width: 190px;
+        height: 190px;
+      }
+      #student-meta {
+        justify-content: flex-start;
+      }
+    }
   </style>
 </head>
 <body>
@@ -199,7 +251,13 @@
 
     <div class="status-area">
       <img id="student-photo" alt="Student Photo" />
-      <div id="status-text">Ready — scan next student QR/ID</div>
+      <div class="status-content">
+        <div id="status-text">Ready — scan next student QR/ID</div>
+        <div id="student-meta">
+          <span id="meta-dept" class="meta-badge"></span>
+          <span id="meta-stream" class="meta-badge"></span>
+        </div>
+      </div>
     </div>
 
     <div class="camera-controls">
@@ -224,9 +282,27 @@
     const UNLOCK_KEY = "meal_ticker_unlocked_v1";
 
     let STUDENTS = {
-      "STU001": { fullName: "Abebe Bikila", active: true, photo: "photos/STU001.jpg" },
-      "STU002": { fullName: "Selamawit Tadesse", active: true, photo: "photos/STU002.jpg" },
-      "STU003": { fullName: "Dawit Mekonnen", active: true, photo: "photos/STU003.jpg" }
+      "STU001": {
+        fullName: "Abebe Bikila",
+        department: "Medicine",
+        stream: "Natural",
+        active: true,
+        photo: "photos/STU001.jpg"
+      },
+      "STU002": {
+        fullName: "Selamawit Tadesse",
+        department: "Economics",
+        stream: "Social",
+        active: true,
+        photo: "photos/STU002.jpg"
+      },
+      "STU003": {
+        fullName: "Dawit Mekonnen",
+        department: "Computer Science",
+        stream: "Natural",
+        active: true,
+        photo: "photos/STU003.jpg"
+      }
     };
 
     const STORAGE_KEY = "meal_ticker_logs_v1";
@@ -241,6 +317,9 @@
     const mealSelect = document.getElementById("meal-select");
     const countBox = document.getElementById("count-box");
     const statusText = document.getElementById("status-text");
+    const studentMeta = document.getElementById("student-meta");
+    const metaDept = document.getElementById("meta-dept");
+    const metaStream = document.getElementById("meta-stream");
     const studentPhoto = document.getElementById("student-photo");
     const scanInput = document.getElementById("scan-input");
 
@@ -280,6 +359,15 @@
       }
     }
 
+    function normalizeStream(rawStream) {
+      const val = String(rawStream || "").trim();
+      if (!val) return "";
+      const lower = val.toLowerCase();
+      if (lower.startsWith("nat")) return "Natural";
+      if (lower.startsWith("soc")) return "Social";
+      return val;
+    }
+
     async function loadStudents() {
       try {
         const res = await fetch("students.json?t=" + Date.now(), { cache: "no-store" });
@@ -292,6 +380,8 @@
             if (!key || !val || typeof val !== "object") continue;
             normalized[key] = {
               fullName: String(val.fullName || val.full_name || key),
+              department: String(val.department || val.dept || ""),
+              stream: normalizeStream(val.stream || val.band || val.category || ""),
               active: val.active === undefined ? true : Boolean(val.active),
               photo: val.photo ? String(val.photo) : ""
             };
@@ -303,6 +393,46 @@
       } catch {
         // Keep fallback STUDENTS when offline or opened via file://
       }
+    }
+
+    function setStudentMeta(student) {
+      if (!student) {
+        studentMeta.style.display = "none";
+        metaDept.textContent = "";
+        metaStream.textContent = "";
+        metaStream.className = "meta-badge";
+        return;
+      }
+
+      const dept = (student.department || "").trim();
+      const stream = normalizeStream(student.stream);
+
+      if (!dept && !stream) {
+        studentMeta.style.display = "none";
+        return;
+      }
+
+      if (dept) {
+        metaDept.textContent = `Dept: ${dept}`;
+        metaDept.style.display = "inline-block";
+      } else {
+        metaDept.style.display = "none";
+      }
+
+      if (stream) {
+        metaStream.textContent = stream;
+        metaStream.className = "meta-badge";
+        if (stream === "Natural") {
+          metaStream.classList.add("meta-stream-natural");
+        } else if (stream === "Social") {
+          metaStream.classList.add("meta-stream-social");
+        }
+        metaStream.style.display = "inline-block";
+      } else {
+        metaStream.style.display = "none";
+      }
+
+      studentMeta.style.display = "flex";
     }
 
     function getTodayDateStr(dateObj = new Date()) {
@@ -418,6 +548,7 @@
       if (!studentId) {
         statusText.className = "";
         statusText.textContent = "Ready — scan next student QR/ID";
+        setStudentMeta(null);
         setPhoto("", "");
         return;
       }
@@ -428,6 +559,7 @@
       if (!student) {
         statusText.className = "status-duplicate";
         statusText.textContent = `DENIED (Not Registered): ${studentId}`;
+        setStudentMeta(null);
         setPhoto("", "");
         playBeep(false);
         return;
@@ -436,6 +568,7 @@
       if (!student.active) {
         statusText.className = "status-duplicate";
         statusText.textContent = `DENIED (Inactive Card): ${student.fullName} [${studentId}]`;
+        setStudentMeta(student);
         setPhoto(studentId, student.photo);
         playBeep(false);
         return;
@@ -456,6 +589,7 @@
       if (existing) {
         statusText.className = "status-duplicate";
         statusText.textContent = `DUPLICATE: ${student.fullName} [${studentId}] already took ${mealType} at ${existing.tickedAt}`;
+        setStudentMeta(student);
         setPhoto(studentId, student.photo);
         playBeep(false);
         return;
@@ -471,6 +605,7 @@
 
       statusText.className = "status-allowed";
       statusText.textContent = `ALLOWED: ${student.fullName} [${studentId}] - ${mealType} at ${nowTime}`;
+      setStudentMeta(student);
       setPhoto(studentId, student.photo);
       updateCountDisplay();
       playBeep(true);
