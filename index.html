@@ -113,8 +113,8 @@
       margin-bottom: 18px;
     }
     #student-photo {
-      width: 300px;
-      height: 300px;
+      width: 220px;
+      height: 220px;
       max-width: 100%;
       object-fit: cover;
       border-radius: 10px;
@@ -404,20 +404,11 @@
         return;
       }
 
-      const dept = (student.department || "").trim();
+      const dept = (student.department || "").trim() || "Not specified";
       const stream = normalizeStream(student.stream);
 
-      if (!dept && !stream) {
-        studentMeta.style.display = "none";
-        return;
-      }
-
-      if (dept) {
-        metaDept.textContent = `Dept: ${dept}`;
-        metaDept.style.display = "inline-block";
-      } else {
-        metaDept.style.display = "none";
-      }
+      metaDept.textContent = `Dept: ${dept}`;
+      metaDept.style.display = "inline-block";
 
       if (stream) {
         metaStream.textContent = stream;
