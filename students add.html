@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Roster Converter (Excel to students.json)</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #14171c;
+      color: #ffffff;
+      margin: 0;
+      padding: 20px;
+    }
+    .card {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #1f242d;
+      padding: 22px;
+      border-radius: 10px;
+      border: 1px solid #2e3644;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 22px;
+    }
+    p {
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 16px 0;
+    }
+    button {
+      font-size: 15px;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: #22c55e;
+      color: #0f1217;
+    }
+    .btn-secondary {
+      background: #3b82f6;
+      color: #ffffff;
+    }
+    .btn-download {
+      background: #f59e0b;
+      color: #0f1217;
+    }
+    #msg {
+      margin: 12px 0;
+      font-weight: bold;
+      min-height: 22px;
+    }
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 240px;
+      background: #0f1217;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px;
+      font-family: monospace;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Excel to <code>students.json</code> Converter</h1>
+    <p>
+      Upload an <strong>.xlsx</strong>, <strong>.xls</strong>, or <strong>.csv</strong> file with columns
+      <strong>Name</strong>, <strong>ID</strong>, <strong>Department</strong>, and <strong>Stream</strong> (Natural / Social).
+      Then download <strong>students.json</strong> and upload it to your ticker folder or GitHub repository.
+    </p>
+
+    <div class="actions">
+      <button id="pick-excel-btn" class="btn-primary" type="button">1. Choose Excel / CSV</button>
+      <button id="pick-json-btn" class="btn-secondary" type="button">Optional: Load Existing students.json</button>
+      <button id="download-btn" class="btn-download" type="button" disabled>2. Download students.json</button>
+    </div>
+
+    <input id="excel-input" type="file" accept=".xlsx,.xls,.csv" hidden />
+    <input id="json-input" type="file" accept=".json" hidden />
+
+    <div id="msg"></div>
+    <textarea id="preview" readonly placeholder="Converted student JSON will appear here..."></textarea>
+  </div>
+
+  <script>
+    let rosterMap = {};
+
+    const pickExcelBtn = document.getElementById("pick-excel-btn");
+    const pickJsonBtn = document.getElementById("pick-json-btn");
+    const downloadBtn = document.getElementById("download-btn");
+    const excelInput = document.getElementById("excel-input");
+    const jsonInput = document.getElementById("json-input");
+    const msgEl = document.getElementById("msg");
+    const previewEl = document.getElementById("preview");
+
+    function normalizeStream(rawStream) {
+      const val = String(rawStream || "").trim();
+      if (!val) return "";
+      const lower = val.toLowerCase();
+      if (lower.startsWith("nat")) return "Natural";
+      if (lower.startsWith("soc")) return "Social";
+      return val;
+    }
+
+    function parseActive(rawActive) {
+      if (rawActive === undefined || rawActive === null || String(rawActive).trim() === "") return true;
+      if (typeof rawActive === "boolean") return rawActive;
+      const s = String(rawActive).trim().toLowerCase();
+      return !["false", "0", "no", "inactive", "disabled"].includes(s);
+    }
+
+    function getField(row, aliases) {
+      const entries = Object.entries(row);
+      for (const alias of aliases) {
+        const target = alias.toLowerCase().replace(/[^a-z0-9]/g, "");
+        for (const [k, v] of entries) {
+          const cleanKey = String(k).toLowerCase().replace(/[^a-z0-9]/g, "");
+          if (cleanKey === target && v !== undefined && v !== null && String(v).trim() !== "") {
+            return String(v).trim();
+          }
+        }
+      }
+      return "";
+    }
+
+    function refreshPreview() {
+      const count = Object.keys(rosterMap).length;
+      previewEl.value = count ? JSON.stringify(rosterMap, null, 2) : "";
+      downloadBtn.disabled = count === 0;
+    }
+
+    pickJsonBtn.addEventListener("click", () => jsonInput.click());
+    jsonInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            rosterMap = parsed;
+            refreshPreview();
+            msgEl.style.color = "#60a5fa";
+            msgEl.textContent = `Loaded ${Object.keys(rosterMap).length} existing student(s). Now choose an Excel file to merge/add.`;
+          }
+        } catch (err) {
+          msgEl.style.color = "#ff4d4d";
+          msgEl.textContent = "Invalid JSON file: " + err.message;
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    pickExcelBtn.addEventListener("click", () => excelInput.click());
+    excelInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = new Uint8Array(ev.target.result);
+          const wb = XLSX.read(data, { type: "array" });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+
+          let count = 0;
+          for (const row of rows) {
+            const id = getField(row, ["id", "studentid", "student_id", "code", "qr"]).toUpperCase();
+            if (!id) continue;
+            const fullName = getField(row, ["name", "fullname", "full_name", "studentname", "student"]) || id;
+            const department = getField(row, ["department", "dept", "departement", "major"]);
+            const stream = normalizeStream(getField(row, ["stream", "band", "category", "track", "type"]));
+            const active = parseActive(getField(row, ["active", "status"]));
+            const photo = getField(row, ["photo", "photopath", "image", "picture"]) || `photos/${id}.jpg`;
+
+            rosterMap[id] = { fullName, department, stream, active, photo };
+            count++;
+          }
+
+          if (!count) {
+            msgEl.style.color = "#ff4d4d";
+            msgEl.textContent = "No rows with ID found in the spreadsheet.";
+            return;
+          }
+
+          refreshPreview();
+          msgEl.style.color = "#4ade80";
+          msgEl.textContent = `Converted ${count} row(s). Total students in JSON: ${Object.keys(rosterMap).length}.`;
+        } catch (err) {
+          msgEl.style.color = "#ff4d4d";
+          msgEl.textContent = "Error reading spreadsheet: " + err.message;
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      e.target.value = "";
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(rosterMap, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "students.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
